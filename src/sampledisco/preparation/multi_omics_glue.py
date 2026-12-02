@@ -86,6 +86,25 @@ def _peak_hvf_with_retries(adata_sub: ad.AnnData, n_top: int) -> pd.Index:
     raise last_err if last_err else RuntimeError("Peak HVF selection failed")
 
 
+def _drop_cells_without_lsi_counts(atac: ad.AnnData) -> ad.AnnData:
+    """Drop ATAC cells with no counts in the LSI peaks (var['highly_variable']).
+
+    scglue.data.lsi standardises each cell's LSI row by its standard deviation;
+    an all-zero row gives 0/0 = NaN (or standardised rounding noise), and any
+    scGLUE minibatch holding a NaN row then fails. When cells outnumber the LSI
+    peaks, the other cells' LSI is unchanged up to rounding.
+    """
+    in_lsi = atac.var["highly_variable"].to_numpy(dtype=bool)
+    empty = np.asarray(atac.X[:, in_lsi].sum(axis=1)).ravel() == 0
+    if empty.any():
+        warnings.warn(
+            f"Dropping {int(empty.sum())} of {atac.n_obs} ATAC cells with no counts "
+            f"in the {int(in_lsi.sum())} LSI peaks (their LSI rows would be NaN or noise)."
+        )
+        atac = atac[~empty].copy()
+    return atac
+
+
 def glue_preprocess_pipeline(
     rna_file: str,
     atac_file: str,
@@ -342,6 +361,7 @@ def glue_preprocess_pipeline(
         atac.var['n_cells'] = peak_cells
         atac.var['n_counts'] = peak_counts
 
+    atac = _drop_cells_without_lsi_counts(atac)
     scglue.data.lsi(atac, n_components=n_lsi_comps)
     
     if generate_umap:

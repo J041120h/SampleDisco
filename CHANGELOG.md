@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.1
+
+**Multi-omics preprocessing: no NaN LSI rows**
+
+- ATAC cells with no counts in the LSI peaks (`var['highly_variable']`, the top variable peaks after the
+  cell floor) are dropped before `scglue.data.lsi`, with a warning giving the count. scglue standardises
+  each LSI row by its standard deviation, so an all-zero row became 0/0 = NaN and scGLUE training failed
+  on any minibatch holding such a cell, at any batch size. Seen on paired retina, lutea and heart data
+  (4-19 low-count cells per dataset, about 0.01%). When cells outnumber the LSI peaks, as there, every
+  other cell's LSI is unchanged up to rounding. Datasets without such cells give the same results as
+  0.10.0.
+
 ## 0.10.0
 
 **Linear or GAM trajectory test**
